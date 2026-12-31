@@ -1,0 +1,1308 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>J.A.R.V.I.S // Holographic HUD</title>
+    <style>
+        :root,
+        [data-theme="dark"] {
+            --void: #000308;
+            --panel-tint: rgba(2, 18, 36, 0.56);
+            --wedge-fill: rgba(4, 28, 54, 0.34);
+            --accent: #00cfff;
+            --accent-bright: #9beeff;
+            --accent-deep: #005b96;
+            --accent-dim: rgba(0, 170, 255, 0.22);
+            --line: rgba(0, 207, 255, 0.52);
+            --text: #dff6ff;
+            --muted: #5da6c9;
+            --state-color: #00cfff;
+            --glow-halo: radial-gradient(circle at 49% 49%, rgba(0, 155, 255, 0.22) 0%, rgba(0, 75, 145, 0.08) 32%, rgba(0, 0, 0, 0) 64%);
+        }
+
+        [data-theme="light"] {
+            --void: #eef6fc;
+            --panel-tint: rgba(255, 255, 255, 0.72);
+            --wedge-fill: rgba(2, 132, 199, 0.08);
+            --accent: #0369a1;
+            --accent-bright: #0284c7;
+            --accent-deep: #7dd3fc;
+            --accent-dim: rgba(3, 105, 161, 0.20);
+            --line: rgba(3, 105, 161, 0.55);
+            --text: #0b2540;
+            --muted: #3b6d8c;
+            --state-color: #0369a1;
+            --glow-halo: radial-gradient(circle at 49% 49%, rgba(14, 165, 233, 0.16) 0%, rgba(14, 165, 233, 0.04) 36%, rgba(255, 255, 255, 0) 68%);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: var(--void);
+            color: var(--text);
+            font-family: "Bahnschrift", "Segoe UI", "Consolas", sans-serif;
+        }
+
+        /* Ambient radial glow & ultra-subtle scanlines */
+        .backdrop {
+            position: fixed;
+            inset: 0;
+            background:
+                var(--glow-halo),
+                repeating-linear-gradient(0deg,
+                    rgba(0, 180, 255, 0.018) 0px,
+                    rgba(0, 180, 255, 0.018) 1px,
+                    transparent 1px,
+                    transparent 4px);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .hud-shell {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+            border: 1px solid var(--accent-dim);
+        }
+
+        /* ── TOP CALENDAR RULER ── */
+        .top-ruler {
+            height: 30px;
+            display: flex;
+            align-items: center;
+            padding: 0 10px;
+            gap: 8px;
+            border-bottom: 1px solid var(--accent-dim);
+            background: linear-gradient(180deg, rgba(0, 140, 255, 0.09), transparent);
+            cursor: move;
+            flex-shrink: 0;
+        }
+
+        .cal-strip {
+            flex: 1;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: "Consolas", monospace;
+            font-size: 10px;
+            letter-spacing: 0.5px;
+            color: var(--muted);
+        }
+
+        .cal-day {
+            padding: 2px 4px;
+            border-radius: 2px;
+            transition: color 0.2s;
+        }
+
+        .cal-day.today {
+            color: var(--void);
+            background: var(--accent);
+            font-weight: 700;
+            box-shadow: 0 0 10px var(--accent);
+        }
+
+        .win-controls {
+            display: flex;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+
+        .win-btn {
+            background: transparent;
+            border: 1px solid var(--accent-dim);
+            color: var(--accent);
+            font-family: "Consolas", monospace;
+            font-size: 10px;
+            padding: 2px 7px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .win-btn:hover {
+            background: var(--accent-dim);
+            color: var(--accent-bright);
+            box-shadow: 0 0 8px var(--accent-dim);
+        }
+
+        /* ── UPPER HEADER: AVATAR | WORDMARK | WEATHER ── */
+        .header-row {
+            height: 92px;
+            display: grid;
+            grid-template-columns: 220px 1fr 240px;
+            align-items: center;
+            padding: 4px 20px 0;
+            flex-shrink: 0;
+        }
+
+        .avatar-frame {
+            width: 148px;
+            height: 78px;
+            border: 1.5px solid var(--line);
+            background: var(--panel-tint);
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 0 14px var(--accent-dim), inset 0 0 14px var(--accent-dim);
+            clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .avatar-frame img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+        }
+
+        .brand-center {
+            text-align: center;
+            position: relative;
+        }
+
+        .brand-line {
+            height: 1px;
+            background: linear-gradient(90deg, transparent, var(--line), transparent);
+            margin: 0 auto 4px;
+            width: 82%;
+        }
+
+        .brand-title {
+            font-size: 32px;
+            font-weight: 700;
+            letter-spacing: 12px;
+            padding-left: 12px;
+            color: var(--accent-bright);
+            text-shadow:
+                0 0 6px var(--accent),
+                0 0 18px rgba(0, 195, 255, 0.72),
+                0 0 34px rgba(0, 120, 255, 0.45);
+        }
+
+        .brand-sub {
+            font-family: "Consolas", monospace;
+            font-size: 9px;
+            letter-spacing: 4px;
+            color: var(--muted);
+            margin-top: 2px;
+        }
+
+        .weather-cluster {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 12px;
+        }
+
+        .weather-text {
+            text-align: right;
+            font-family: "Consolas", monospace;
+        }
+
+        .wx-city {
+            font-size: 11px;
+            font-weight: 700;
+            color: var(--text);
+            letter-spacing: 1px;
+        }
+
+        .wx-cond {
+            font-size: 10px;
+            color: var(--muted);
+            margin-top: 2px;
+        }
+
+        .wx-ring {
+            width: 80px;
+            height: 80px;
+            filter: drop-shadow(0 0 6px rgba(0, 207, 255, 0.45));
+        }
+
+        /* ── CENTER HERO STAGE ── */
+        .hero-stage {
+            position: relative;
+            flex: 1;
+            min-height: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        #hero-svg {
+            width: 100%;
+            height: 100%;
+            max-width: 1240px;
+            max-height: 600px;
+            overflow: visible;
+        }
+
+        .link-item {
+            cursor: pointer;
+            transition: fill 0.15s;
+        }
+
+        .link-item text {
+            fill: var(--text);
+            font-family: "Consolas", monospace;
+            font-size: 12px;
+            letter-spacing: 0.6px;
+            transition: fill 0.15s, filter 0.15s;
+        }
+
+        .link-item .leader {
+            stroke: var(--line);
+            stroke-width: 1;
+            fill: none;
+            transition: stroke 0.15s;
+        }
+
+        .link-item .node-dot {
+            fill: var(--accent);
+            transition: r 0.15s, fill 0.15s;
+        }
+
+        .link-item:hover text {
+            fill: var(--accent-bright);
+            filter: url(#glow-soft);
+        }
+
+        .link-item:hover .leader {
+            stroke: var(--accent-bright);
+        }
+
+        .link-item:hover .node-dot {
+            fill: var(--accent-bright);
+        }
+
+        .meter-hit {
+            cursor: pointer;
+        }
+
+        /* Lower-left minimal telemetry & search */
+        .corner-left {
+            position: absolute;
+            left: 22px;
+            bottom: 10px;
+            width: 245px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            z-index: 4;
+        }
+
+        .hairline-meter {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        .hm-top {
+            display: flex;
+            justify-content: space-between;
+            font-family: "Consolas", monospace;
+            font-size: 9px;
+            color: var(--muted);
+            letter-spacing: 1px;
+        }
+
+        .hm-track {
+            height: 3px;
+            background: var(--accent-dim);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .hm-fill {
+            height: 100%;
+            width: 20%;
+            background: linear-gradient(90deg, var(--accent-deep), var(--accent-bright));
+            box-shadow: 0 0 8px var(--accent);
+            transition: width 0.5s ease;
+        }
+
+        .search-row {
+            display: flex;
+            gap: 6px;
+            align-items: center;
+            border-bottom: 1px solid var(--line);
+            padding-bottom: 3px;
+        }
+
+        .search-input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            outline: none;
+            color: var(--accent-bright);
+            font-family: "Consolas", monospace;
+            font-size: 11px;
+            letter-spacing: 0.6px;
+            user-select: text;
+        }
+
+        .search-input::placeholder {
+            color: var(--muted);
+        }
+
+        .micro-actions {
+            display: flex;
+            gap: 6px;
+        }
+
+        .micro-btn {
+            background: var(--panel-tint);
+            border: 1px solid var(--accent-dim);
+            color: var(--accent);
+            font-family: "Consolas", monospace;
+            font-size: 9px;
+            letter-spacing: 1px;
+            padding: 3px 8px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .micro-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent-bright);
+            box-shadow: 0 0 8px var(--accent-dim);
+        }
+
+        /* Lower-right beveled PROJECT // JARVIS module */
+        .corner-right {
+            position: absolute;
+            right: 22px;
+            bottom: 8px;
+            width: 318px;
+            z-index: 4;
+        }
+
+        .project-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-family: "Consolas", monospace;
+            font-size: 9px;
+            color: var(--accent);
+            letter-spacing: 1px;
+            margin-bottom: 3px;
+            padding: 0 4px;
+        }
+
+        .proj-tabs {
+            display: flex;
+            gap: 6px;
+        }
+
+        .proj-tab {
+            cursor: pointer;
+            color: var(--muted);
+            padding: 1px 4px;
+            border-bottom: 1px solid transparent;
+        }
+
+        .proj-tab.active {
+            color: var(--accent-bright);
+            border-bottom-color: var(--accent);
+        }
+
+        .project-box {
+            border: 1.5px solid var(--line);
+            background: var(--panel-tint);
+            padding: 8px 10px 9px;
+            box-shadow: 0 0 18px var(--accent-dim), inset 0 0 16px rgba(0, 140, 255, 0.12);
+            clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+        }
+
+        .proj-top-line {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 6px;
+        }
+
+        .proj-leds {
+            display: flex;
+            gap: 4px;
+        }
+
+        .led {
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            border: 1px solid var(--line);
+            background: var(--state-color);
+            box-shadow: 0 0 6px var(--state-color);
+        }
+
+        .proj-state {
+            font-family: "Consolas", monospace;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 1.5px;
+            color: var(--state-color);
+        }
+
+        .seg-bar {
+            display: grid;
+            grid-template-columns: repeat(16, 1fr);
+            gap: 3px;
+            margin-bottom: 7px;
+        }
+
+        .seg {
+            height: 11px;
+            border: 1px solid var(--accent-dim);
+            background: rgba(0, 170, 255, 0.08);
+            transition: background 0.15s, box-shadow 0.15s;
+        }
+
+        .seg.lit {
+            background: var(--state-color);
+            box-shadow: 0 0 8px var(--state-color);
+            border-color: var(--accent-bright);
+        }
+
+        .proj-content {
+            font-family: "Segoe UI", "Consolas", sans-serif;
+            font-size: 11px;
+            line-height: 1.35;
+            color: var(--text);
+            height: 36px;
+            overflow: hidden;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+        }
+
+        /* ── BOTTOM ORNATE CIRCULAR DOCK ── */
+        .dock-bar {
+            height: 92px;
+            display: flex;
+            align-items: center;
+            justify-content: space-around;
+            padding: 0 28px 6px;
+            flex-shrink: 0;
+            border-top: 1px solid rgba(0, 190, 255, 0.12);
+            background: linear-gradient(0deg, rgba(0, 120, 255, 0.08), transparent);
+        }
+
+        .dock-orb {
+            position: relative;
+            width: 74px;
+            height: 74px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: transform 0.18s ease, filter 0.18s ease;
+            filter: drop-shadow(0 0 6px rgba(0, 195, 255, 0.42));
+        }
+
+        .dock-orb:hover {
+            transform: translateY(-4px) scale(1.07);
+            filter: drop-shadow(0 0 14px var(--accent));
+        }
+
+        .dock-orb svg {
+            width: 68px;
+            height: 68px;
+        }
+
+        .dock-label {
+            position: absolute;
+            bottom: -6px;
+            font-family: "Consolas", monospace;
+            font-size: 8px;
+            letter-spacing: 1.2px;
+            color: var(--muted);
+            background: var(--void);
+            padding: 0 3px;
+        }
+
+        .dock-orb:hover .dock-label {
+            color: var(--accent-bright);
+        }
+    </style>
+</head>
+
+<body>
+    <div class="backdrop"></div>
+    <div class="hud-shell">
+
+        <!-- TOP CALENDAR RULER (DRAG BAR) -->
+        <div class="top-ruler pywebview-drag-region">
+            <div class="cal-strip" id="cal-strip"></div>
+            <div class="win-controls">
+                <button class="win-btn" id="btn-full" title="Fullscreen (F11)">FULL</button>
+                <button class="win-btn" id="btn-hide" title="Hide to Tray">—</button>
+                <button class="win-btn" id="btn-quit" title="Quit Jarvis">X</button>
+            </div>
+        </div>
+
+        <!-- HEADER: AVATAR FRAME | WORDMARK | WEATHER GAUGE -->
+        <div class="header-row pywebview-drag-region">
+            <div class="avatar-frame" id="avatar-frame">
+                <img id="avatar-img" alt="Custom Display" />
+                <!-- Default Stark-style sleek coupe / visor silhouette -->
+                <svg id="avatar-fallback" viewBox="0 0 160 80" width="144" height="72">
+                    <defs>
+                        <filter id="av-glow" x="-30%" y="-30%" width="160%" height="160%">
+                            <feGaussianBlur stdDeviation="2" result="b" />
+                            <feMerge>
+                                <feMergeNode in="b" />
+                                <feMergeNode in="SourceGraphic" />
+                            </feMerge>
+                        </filter>
+                    </defs>
+                    <g filter="url(#av-glow)" fill="none" stroke="var(--accent)" stroke-width="1.3">
+                        <path d="M18 52 L28 36 L60 28 L102 28 L128 38 L146 46 L146 56 L18 56 Z"
+                            fill="rgba(0,180,255,0.12)" />
+                        <path d="M52 30 L64 20 L98 20 L114 31" stroke="var(--accent-bright)" />
+                        <circle cx="44" cy="56" r="11" fill="var(--void)" stroke-width="2" />
+                        <circle cx="44" cy="56" r="5" stroke="var(--accent-bright)" />
+                        <circle cx="118" cy="56" r="11" fill="var(--void)" stroke-width="2" />
+                        <circle cx="118" cy="56" r="5" stroke="var(--accent-bright)" />
+                        <line x1="128" y1="44" x2="144" y2="47" stroke="var(--accent-bright)" stroke-width="2" />
+                        <text x="80" y="72" text-anchor="middle" fill="var(--muted)" stroke="none"
+                            font-family="Consolas" font-size="8" letter-spacing="2">MARK VII // SYSTEM</text>
+                    </g>
+                </svg>
+            </div>
+
+            <div class="brand-center">
+                <div class="brand-line"></div>
+                <div class="brand-title">J.A.R.V.I.S</div>
+                <div class="brand-sub" id="date-sub">STARK INDUSTRIES // DESKTOP NEURAL INTERFACE</div>
+            </div>
+
+            <div class="weather-cluster">
+                <div class="weather-text">
+                    <div class="wx-city" id="wx-city">PATNA, IN</div>
+                    <div class="wx-cond" id="wx-cond">ATMOSPHERIC SYNC</div>
+                </div>
+                <svg class="wx-ring" viewBox="0 0 90 90">
+                    <circle cx="45" cy="45" r="36" fill="rgba(0,22,42,0.45)" stroke="var(--accent-dim)"
+                        stroke-width="5" />
+                    <circle cx="45" cy="45" r="28" fill="none" stroke="var(--line)" stroke-width="1"
+                        stroke-dasharray="4 3" />
+                    <path id="wx-arc" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round" />
+                    <text id="wx-temp" x="45" y="51" text-anchor="middle" fill="var(--text)"
+                        font-family="Bahnschrift, Consolas" font-size="22" font-weight="700">--°</text>
+                </svg>
+            </div>
+        </div>
+
+        <!-- CENTER HERO: ASYMMETRIC RADIAL WINGS + ARC REACTOR + LEADER MENU -->
+        <div class="hero-stage">
+            <svg id="hero-svg" viewBox="0 0 1100 540" preserveAspectRatio="xMidYMid meet">
+                <defs>
+                    <filter id="glow-soft" x="-30%" y="-30%" width="160%" height="160%">
+                        <feGaussianBlur stdDeviation="2.5" result="blur" />
+                        <feMerge>
+                            <feMergeNode in="blur" />
+                            <feMergeNode in="SourceGraphic" />
+                        </feMerge>
+                    </filter>
+                    <filter id="glow-strong" x="-50%" y="-50%" width="200%" height="200%">
+                        <feGaussianBlur stdDeviation="5" result="blur1" />
+                        <feGaussianBlur stdDeviation="2" result="blur2" />
+                        <feMerge>
+                            <feMergeNode in="blur1" />
+                            <feMergeNode in="blur2" />
+                            <feMergeNode in="SourceGraphic" />
+                        </feMerge>
+                    </filter>
+                    <radialGradient id="core-grad" cx="50%" cy="50%" r="50%">
+                        <stop offset="0%" stop-color="#c4f6ff" stop-opacity="0.95" />
+                        <stop offset="35%" stop-color="#00cfff" stop-opacity="0.55" />
+                        <stop offset="100%" stop-color="#003866" stop-opacity="0.0" />
+                    </radialGradient>
+                    <linearGradient id="wing-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stop-color="rgba(0,155,255,0.22)" />
+                        <stop offset="100%" stop-color="rgba(0,45,90,0.06)" />
+                    </linearGradient>
+                </defs>
+
+                <!-- Subtle ambient radar crosshairs -->
+                <g stroke="var(--accent-dim)" stroke-width="0.8" fill="none">
+                    <line x1="120" y1="262" x2="960" y2="262" stroke-dasharray="3 8" />
+                    <line x1="530" y1="22" x2="530" y2="510" stroke-dasharray="3 8" />
+                    <circle cx="530" cy="262" r="248" stroke-dasharray="2 10" />
+                </g>
+
+                <!-- ── WING 1: UPPER-LEFT DIAGNOSTICS + IRON MAN WIREFRAME ── -->
+                <g id="wing-diag">
+                    <path id="wing-ul-bg" fill="url(#wing-grad)" stroke="var(--line)" stroke-width="1.5"
+                        filter="url(#glow-soft)" />
+                    <path id="wing-ul-inner" fill="none" stroke="var(--accent-dim)" stroke-width="1" />
+
+                    <!-- Curved live gauge tracks & fills (CPU / RAM / SWAP) -->
+                    <path id="track-cpu" fill="none" stroke="var(--accent-dim)" stroke-width="6" />
+                    <path id="fill-cpu" fill="none" stroke="var(--accent-bright)" stroke-width="5"
+                        stroke-linecap="round" filter="url(#glow-soft)" />
+                    <path id="track-ram" fill="none" stroke="var(--accent-dim)" stroke-width="5" />
+                    <path id="fill-ram" fill="none" stroke="var(--accent)" stroke-width="4" stroke-linecap="round"
+                        filter="url(#glow-soft)" />
+                    <path id="track-swp" fill="none" stroke="var(--accent-dim)" stroke-width="4" />
+                    <path id="fill-swp" fill="none" stroke="var(--accent-deep)" stroke-width="3.5"
+                        stroke-linecap="round" />
+
+                    <!-- Wing labels -->
+                    <text x="275" y="102" fill="var(--accent)" font-family="Consolas" font-size="9" letter-spacing="1.5"
+                        transform="rotate(-34 275 102)">SYSTEM DIAGNOSTICS</text>
+                    <text id="lbl-cpu-arc" x="234" y="218" fill="var(--accent-bright)" font-family="Consolas"
+                        font-size="9">CPU --%</text>
+                    <text id="lbl-ram-arc" x="228" y="266" fill="var(--accent)" font-family="Consolas" font-size="9">RAM
+                        --%</text>
+                    <text id="lbl-swp-arc" x="236" y="314" fill="var(--muted)" font-family="Consolas" font-size="9">SWP
+                        --%</text>
+
+                    <!-- Glowing Armor Wireframe Silhouette -->
+                    <g id="armor-wireframe" transform="translate(348, 260) scale(1.12)" filter="url(#glow-soft)"
+                        stroke="var(--accent)" fill="rgba(0,180,255,0.06)" stroke-width="1.2" stroke-linejoin="round">
+                        <!-- Helmet -->
+                        <path d="M-8 -56 L-10 -44 L-5 -37 L5 -37 L10 -44 L8 -56 L4 -61 L-4 -61 Z" />
+                        <path d="M-7 -49 L-2 -48 M2 -48 L7 -49" stroke="var(--accent-bright)" stroke-width="1.8" />
+                        <path d="M-4 -41 L4 -41" stroke="var(--accent-bright)" />
+                        <!-- Neck & Trapezoids -->
+                        <path d="M-6 -37 L-8 -30 L8 -30 L6 -37" />
+                        <path
+                            d="M-24 -25 L-8 -30 L8 -30 L24 -25 L31 -14 L22 -10 L17 -20 L-17 -20 L-22 -10 L-31 -14 Z" />
+                        <!-- Chest Plate & Mini Reactor -->
+                        <path d="M-19 -20 L-15 6 L0 12 L15 6 L19 -20 Z" fill="rgba(0,190,255,0.12)" />
+                        <polygon points="-5,-11 5,-11 0,-3" fill="var(--accent-bright)" stroke="var(--accent-bright)"
+                            stroke-width="0.8" />
+                        <!-- Abs & Waist -->
+                        <path d="M-14 7 L-10 22 L10 22 L14 7" />
+                        <line x1="-11" y1="13" x2="11" y2="13" />
+                        <line x1="-9" y1="18" x2="9" y2="18" />
+                        <!-- Left & Right Arms -->
+                        <path d="M-31 -14 L-36 10 L-30 30 L-24 28 L-24 8 L-21 -10 Z" />
+                        <path d="M31 -14 L36 10 L30 30 L24 28 L24 8 L21 -10 Z" />
+                        <circle cx="-29" cy="10" r="2.2" fill="var(--accent-bright)" />
+                        <circle cx="29" cy="10" r="2.2" fill="var(--accent-bright)" />
+                        <!-- Pelvis -->
+                        <path d="M-11 22 L-16 32 L-4 35 L0 28 L4 35 L16 32 L11 22 Z" />
+                        <!-- Legs -->
+                        <path d="M-16 32 L-20 62 L-8 62 L-5 35 Z" />
+                        <path d="M16 32 L20 62 L8 62 L5 35 Z" />
+                        <!-- Knee & Shin accents -->
+                        <line x1="-18" y1="47" x2="-7" y2="47" stroke="var(--accent-bright)" />
+                        <line x1="7" y1="47" x2="18" y2="47" stroke="var(--accent-bright)" />
+                        <path d="M-21 62 L-6 62 L-5 67 L-22 67 Z" />
+                        <path d="M6 62 L21 62 L22 67 L5 67 Z" />
+                        <!-- Scanning line over suit -->
+                        <line id="suit-scan" x1="-36" y1="0" x2="36" y2="0" stroke="var(--accent-bright)"
+                            stroke-width="1" opacity="0.55" />
+                    </g>
+                </g>
+
+                <!-- ── WING 2: LOWER-LEFT DISK / BATTERY MINI-CONSOLE ── -->
+                <g id="wing-ll">
+                    <path id="wing-ll-bg" fill="url(#wing-grad)" stroke="var(--line)" stroke-width="1.5"
+                        filter="url(#glow-soft)" />
+                    <g transform="translate(362, 396) rotate(-22)">
+                        <text x="0" y="0" fill="var(--accent)" font-family="Consolas" font-size="8"
+                            letter-spacing="1">POWER // DRIVE</text>
+                        <rect x="0" y="7" width="96" height="8" fill="var(--accent-dim)" stroke="var(--line)"
+                            stroke-width="0.6" />
+                        <rect id="bar-bat" x="0" y="7" width="76" height="8" fill="var(--accent)" />
+                        <text id="lbl-bat" x="102" y="14" fill="var(--text)" font-family="Consolas"
+                            font-size="9">80%</text>
+
+                        <rect x="0" y="21" width="96" height="8" fill="var(--accent-dim)" stroke="var(--line)"
+                            stroke-width="0.6" />
+                        <rect id="bar-dsk" x="0" y="21" width="54" height="8" fill="var(--accent-bright)" />
+                        <text id="lbl-dsk" x="102" y="28" fill="var(--text)" font-family="Consolas"
+                            font-size="9">--%</text>
+
+                        <circle cx="22" cy="54" r="18" fill="rgba(0,22,44,0.6)" stroke="var(--accent-dim)"
+                            stroke-width="4" />
+                        <path id="mini-bat-arc" fill="none" stroke="var(--accent-bright)" stroke-width="3.5"
+                            stroke-linecap="round" />
+                        <text id="lbl-mini-bat" x="22" y="57" text-anchor="middle" fill="var(--text)"
+                            font-family="Consolas" font-size="8" font-weight="700">AC</text>
+                        <text id="lbl-uptime" x="48" y="50" fill="var(--muted)" font-family="Consolas"
+                            font-size="8">UPTIME</text>
+                        <text id="lbl-uptime-val" x="48" y="61" fill="var(--text)" font-family="Consolas"
+                            font-size="9">--h --m</text>
+                    </g>
+                </g>
+
+                <!-- ── WING 3: LOWER-RIGHT AUDIO / BRIGHTNESS CONSOLE ── -->
+                <g id="wing-lr">
+                    <path id="wing-lr-bg" fill="url(#wing-grad)" stroke="var(--line)" stroke-width="1.5"
+                        filter="url(#glow-soft)" />
+                    <g transform="translate(640, 322) rotate(26)">
+                        <text x="0" y="-6" fill="var(--accent)" font-family="Consolas" font-size="8"
+                            letter-spacing="1">ENV CONTROLS (CLICK)</text>
+
+                        <g class="meter-hit" onclick="cycleVol()">
+                            <text x="0" y="9" fill="var(--muted)" font-family="Consolas" font-size="8">VOL</text>
+                            <rect x="26" y="1" width="84" height="10" fill="var(--accent-dim)" stroke="var(--line)"
+                                stroke-width="0.6" />
+                            <rect id="bar-vol" x="26" y="1" width="66" height="10" fill="var(--accent)" />
+                            <text id="lbl-vol" x="115" y="9" fill="var(--text)" font-family="Consolas"
+                                font-size="9">--</text>
+                        </g>
+
+                        <g class="meter-hit" onclick="cycleBrt()">
+                            <text x="0" y="27" fill="var(--muted)" font-family="Consolas" font-size="8">BRT</text>
+                            <rect x="26" y="19" width="84" height="10" fill="var(--accent-dim)" stroke="var(--line)"
+                                stroke-width="0.6" />
+                            <rect id="bar-brt" x="26" y="19" width="60" height="10" fill="var(--accent-bright)" />
+                            <text id="lbl-brt" x="115" y="27" fill="var(--text)" font-family="Consolas"
+                                font-size="9">--</text>
+                        </g>
+
+                        <g>
+                            <text x="0" y="45" fill="var(--muted)" font-family="Consolas" font-size="8">MEM</text>
+                            <rect x="26" y="37" width="84" height="10" fill="var(--accent-dim)" stroke="var(--line)"
+                                stroke-width="0.6" />
+                            <rect id="bar-mem" x="26" y="37" width="48" height="10" fill="var(--accent-deep)" />
+                            <text id="lbl-mem" x="115" y="45" fill="var(--text)" font-family="Consolas"
+                                font-size="9">--</text>
+                        </g>
+                    </g>
+                </g>
+
+                <!-- ── CENTRAL MULTI-LAYER ARC REACTOR ── -->
+                <g id="reactor-core">
+                    <!-- Outer halo & static frame rings -->
+                    <circle cx="530" cy="262" r="196" fill="none" stroke="var(--accent-dim)" stroke-width="1" />
+                    <path id="outer-rim-a" fill="none" stroke="var(--line)" stroke-width="2" filter="url(#glow-soft)" />
+                    <path id="outer-rim-b" fill="none" stroke="var(--accent-dim)" stroke-width="4" />
+
+                    <!-- Curved clock nestled along upper-left rim (like 22:38) -->
+                    <text id="rim-clock" x="424" y="138" fill="var(--accent-bright)" font-family="Bahnschrift, Consolas"
+                        font-size="22" font-weight="700" letter-spacing="2" transform="rotate(-38 424 138)"
+                        filter="url(#glow-soft)">00:00</text>
+
+                    <!-- Slow-rotating outer tick ring -->
+                    <g id="rot-ticks"></g>
+
+                    <!-- Medium segmented turbine ring -->
+                    <g id="rot-mid" filter="url(#glow-soft)"></g>
+
+                    <!-- Fast counter-rotating inner gear -->
+                    <g id="rot-inner"></g>
+
+                    <!-- Reactor luminous body -->
+                    <circle id="core-aura" cx="530" cy="262" r="78" fill="url(#core-grad)" />
+                    <circle cx="530" cy="262" r="56" fill="rgba(0,18,38,0.68)" stroke="var(--state-color)"
+                        stroke-width="2.5" filter="url(#glow-strong)" />
+                    <circle cx="530" cy="262" r="44" fill="none" stroke="var(--accent-bright)" stroke-width="1.2"
+                        stroke-dasharray="6 4" />
+                    <circle id="core-pulse" cx="530" cy="262" r="24" fill="none" stroke="var(--state-color)"
+                        stroke-width="3" filter="url(#glow-strong)" />
+
+                    <!-- Crosshair reticle center -->
+                    <line x1="504" y1="262" x2="556" y2="262" stroke="var(--accent-bright)" stroke-width="1.3" />
+                    <line x1="530" y1="236" x2="530" y2="288" stroke="var(--accent-bright)" stroke-width="1.3" />
+                    <circle cx="530" cy="262" r="6" fill="var(--accent-bright)" filter="url(#glow-strong)" />
+                </g>
+
+                <!-- ── RIGHT-SIDE CONNECTOR BRACKET + QUICK-LAUNCH LIST ── -->
+                <g id="leader-menu">
+                    <path d="M 702 104 Q 736 168 740 262 L 758 262" fill="none" stroke="var(--line)"
+                        stroke-width="1.2" />
+                    <line x1="758" y1="68" x2="758" y2="290" stroke="var(--line)" stroke-width="1.2" />
+                    <g id="leader-links"></g>
+                </g>
+            </svg>
+
+            <!-- BOTTOM-LEFT HAIRLINE NETWORK & SEARCH -->
+            <div class="corner-left">
+                <div class="hairline-meter">
+                    <div class="hm-top"><span>NET UP</span><span id="lbl-up">0 KB/s</span></div>
+                    <div class="hm-track">
+                        <div class="hm-fill" id="fill-up"></div>
+                    </div>
+                </div>
+                <div class="hairline-meter">
+                    <div class="hm-top"><span>NET DOWN</span><span id="lbl-dn">0 KB/s</span></div>
+                    <div class="hm-track">
+                        <div class="hm-fill" id="fill-dn"></div>
+                    </div>
+                </div>
+                <div class="search-row">
+                    <input id="google-input" class="search-input" type="text" placeholder="GOOGLE SEARCH // ENTER" />
+                </div>
+                <div class="micro-actions">
+                    <button class="micro-btn" onclick="callApi('lock_pc')">LOCK PC</button>
+                    <button class="micro-btn" onclick="callApi('take_shot')">SCREENSHOT</button>
+                    <button class="micro-btn" onclick="callApi('manual_wake')">WAKE MIC</button>
+                </div>
+            </div>
+
+            <!-- BOTTOM-RIGHT BEVELED PROJECT // JARVIS MODULE -->
+            <div class="corner-right">
+                <div class="project-header">
+                    <span>PROJECT // J.A.R.V.I.S</span>
+                    <div class="proj-tabs">
+                        <span class="proj-tab active" data-tab="status" onclick="switchTab('status')">STATUS</span>
+                        <span class="proj-tab" data-tab="notes" onclick="switchTab('notes')">NOTES</span>
+                        <span class="proj-tab" data-tab="rems" onclick="switchTab('rems')">ALERTS</span>
+                    </div>
+                </div>
+                <div class="project-box">
+                    <div class="proj-top-line">
+                        <div class="proj-leds">
+                            <span class="led"></span>
+                            <span class="led" style="opacity:0.65"></span>
+                            <span class="led" style="opacity:0.35"></span>
+                        </div>
+                        <span class="proj-state" id="state-badge">STANDBY</span>
+                    </div>
+                    <div class="seg-bar" id="seg-bar"></div>
+                    <div class="proj-content" id="proj-content">Say "Hey Jarvis" or click the MIC orb below to engage.
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- BOTTOM ORNATE CIRCULAR DOCK -->
+        <div class="dock-bar" id="dock-bar"></div>
+    </div>
+
+    <script>
+        const SVG_NS = "http://www.w3.org/2000/svg";
+        const CX = 530, CY = 262;
+
+        const STATE_META = {
+            idle: { label: "STANDBY", color: "#00cfff", speed: 0.35, segSpeed: 0 },
+            listening: { label: "LISTENING", color: "#00ff9d", speed: 1.45, segSpeed: 1 },
+            thinking: { label: "PROCESSING", color: "#ffaa00", speed: 2.35, segSpeed: 2 },
+            speaking: { label: "RESPONDING", color: "#8b5cf6", speed: 1.15, segSpeed: 1 },
+            confirm: { label: "CONFIRMATION REQUIRED", color: "#ff3b4e", speed: 2.00, segSpeed: 2 },
+            reminder: { label: "REMINDER ALERT", color: "#ec4899", speed: 1.30, segSpeed: 1 },
+        };
+
+        let curState = "idle";
+        let curTab = "status";
+        let statusText = 'Say "Hey Jarvis" or click the MIC orb below to engage.';
+        let notesList = [];
+        let remsList = [];
+        let curVol = 80;
+        let curBrt = 75;
+        let angle = 0;
+        let segTick = 0;
+
+        // --- SVG Geometry Helpers ---
+        function el(tag, attrs = {}, parent = null) {
+            const n = document.createElementNS(SVG_NS, tag);
+            for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+            if (parent) parent.appendChild(n);
+            return n;
+        }
+
+        function polar(cx, cy, r, deg) {
+            const rad = (deg * Math.PI) / 180;
+            return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+        }
+
+        function arcPath(cx, cy, r, startDeg, endDeg, sweep = 1) {
+            const p1 = polar(cx, cy, r, startDeg);
+            const p2 = polar(cx, cy, r, endDeg);
+            const large = Math.abs(endDeg - startDeg) > 180 ? 1 : 0;
+            return `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)} A ${r} ${r} 0 ${large} ${sweep} ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+        }
+
+        function wedgePath(cx, cy, rIn, rOut, startDeg, endDeg) {
+            const p1 = polar(cx, cy, rOut, startDeg);
+            const p2 = polar(cx, cy, rOut, endDeg);
+            const p3 = polar(cx, cy, rIn, endDeg);
+            const p4 = polar(cx, cy, rIn, startDeg);
+            const large = Math.abs(endDeg - startDeg) > 180 ? 1 : 0;
+            return [
+                `M ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`,
+                `A ${rOut} ${rOut} 0 ${large} 1 ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`,
+                `L ${p3.x.toFixed(1)} ${p3.y.toFixed(1)}`,
+                `A ${rIn} ${rIn} 0 ${large} 0 ${p4.x.toFixed(1)} ${p4.y.toFixed(1)}`,
+                "Z"
+            ].join(" ");
+        }
+
+        // --- Build Static Procedural Geometry ---
+        function initStaticHUD() {
+            // Top calendar ruler
+            const cal = document.getElementById("cal-strip");
+            const now = new Date();
+            const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+            for (let d = 1; d <= days; d++) {
+                const sp = document.createElement("span");
+                sp.className = "cal-day" + (d === now.getDate() ? " today" : "");
+                sp.textContent = String(d).padStart(2, "0");
+                cal.appendChild(sp);
+            }
+
+            const weekdays = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+            const months = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+            document.getElementById("date-sub").textContent =
+                `${weekdays[now.getDay()]}  ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}  //  STARK NEURAL HUD`;
+
+            // Wedges matching radial hub geometry
+            document.getElementById("wing-ul-bg").setAttribute("d", wedgePath(CX, CY, 96, 322, 144, 218));
+            document.getElementById("wing-ul-inner").setAttribute("d", arcPath(CX, CY, 250, 146, 216));
+            document.getElementById("track-cpu").setAttribute("d", arcPath(CX, CY, 304, 150, 212));
+            document.getElementById("track-ram").setAttribute("d", arcPath(CX, CY, 286, 152, 210));
+            document.getElementById("track-swp").setAttribute("d", arcPath(CX, CY, 268, 154, 208));
+
+            document.getElementById("wing-ll-bg").setAttribute("d", wedgePath(CX, CY, 98, 248, 100, 138));
+            document.getElementById("wing-lr-bg").setAttribute("d", wedgePath(CX, CY, 98, 246, 16, 52));
+
+            document.getElementById("outer-rim-a").setAttribute("d", arcPath(CX, CY, 208, 232, 348));
+            document.getElementById("outer-rim-b").setAttribute("d", arcPath(CX, CY, 188, 56, 98));
+
+            // Rotating outer tick ring (72 radial ticks)
+            const ticksG = document.getElementById("rot-ticks");
+            for (let i = 0; i < 72; i++) {
+                const a = i * 5;
+                const major = i % 6 === 0;
+                const p1 = polar(CX, CY, major ? 124 : 131, a);
+                const p2 = polar(CX, CY, major ? 144 : 141, a);
+                el("line", {
+                    x1: p1.x.toFixed(1), y1: p1.y.toFixed(1),
+                    x2: p2.x.toFixed(1), y2: p2.y.toFixed(1),
+                    stroke: major ? "var(--accent-bright)" : "var(--accent)",
+                    "stroke-width": major ? "2" : "1",
+                    opacity: major ? "0.95" : "0.5",
+                }, ticksG);
+            }
+
+            // Medium segmented turbine arcs
+            const midG = document.getElementById("rot-mid");
+            for (let i = 0; i < 4; i++) {
+                const s = i * 90 + 10;
+                el("path", {
+                    d: arcPath(CX, CY, 106, s, s + 64),
+                    fill: "none",
+                    stroke: "var(--accent)",
+                    "stroke-width": "7",
+                    opacity: "0.72",
+                }, midG);
+                el("path", {
+                    d: arcPath(CX, CY, 117, s + 12, s + 48),
+                    fill: "none",
+                    stroke: "var(--accent-bright)",
+                    "stroke-width": "2",
+                }, midG);
+            }
+
+            // Inner counter-rotating gear ring
+            const inG = document.getElementById("rot-inner");
+            for (let i = 0; i < 12; i++) {
+                const s = i * 30 + 4;
+                el("path", {
+                    d: arcPath(CX, CY, 82, s, s + 16),
+                    fill: "none",
+                    stroke: "var(--accent-bright)",
+                    "stroke-width": "5",
+                    opacity: i % 2 === 0 ? "0.85" : "0.38",
+                }, inG);
+            }
+
+            // Right-side connector leader links
+            const menuItems = [
+                { label: "YouTube", fn: () => callApi("open_site", "youtube") },
+                { label: "GitHub", fn: () => callApi("open_site", "github") },
+                { label: "Gmail", fn: () => callApi("open_site", "gmail") },
+                { label: "LeetCode", fn: () => callApi("open_site", "leetcode") },
+                { label: "Codeforces", fn: () => callApi("open_site", "codeforces") },
+                { label: "Chrome", fn: () => callApi("open_app", "chrome") },
+                { label: "VS Code", fn: () => callApi("open_app", "vs code") },
+                { label: "Terminal", fn: () => callApi("open_app", "terminal") },
+                { label: "Explorer", fn: () => callApi("open_app", "explorer") },
+                { label: "Notepad", fn: () => callApi("open_app", "notepad") },
+            ];
+            const linksG = document.getElementById("leader-links");
+            menuItems.forEach((item, idx) => {
+                const y = 78 + idx * 22;
+                const g = el("g", { class: "link-item" }, linksG);
+                g.addEventListener("click", item.fn);
+                el("line", { class: "leader", x1: 758, y1: y, x2: 888, y2: y }, g);
+                el("circle", { class: "node-dot", cx: 894, cy: y, r: 2.8 }, g);
+                const t = el("text", { x: 774, y: y - 5 }, g);
+                t.textContent = item.label;
+            });
+
+            // 16 segmented LED blocks inside Project box
+            const segBar = document.getElementById("seg-bar");
+            for (let i = 0; i < 16; i++) {
+                const d = document.createElement("div");
+                d.className = "seg" + (i < 10 ? " lit" : "");
+                segBar.appendChild(d);
+            }
+
+            // Bottom ornate circular dock orbs
+            const dockItems = [
+                { label: "MIC", icon: "crosshair", fn: () => callApi("manual_wake") },
+                { label: "VSCODE", icon: "chevron", fn: () => callApi("open_app", "vs code") },
+                { label: "CHROME", icon: "bowtie", fn: () => callApi("open_app", "chrome") },
+                { label: "TERM", icon: "turbine", fn: () => callApi("open_app", "terminal") },
+                { label: "YOUTUBE", icon: "arc", fn: () => callApi("open_site", "youtube") },
+                { label: "FILES", icon: "hex", fn: () => callApi("open_app", "explorer") },
+                { label: "THEME", icon: "eclipse", fn: () => callApi("toggle_theme") },
+                { label: "EXIT", icon: "power", fn: () => callApi("quit_app") },
+            ];
+            const dock = document.getElementById("dock-bar");
+            dockItems.forEach((d) => {
+                const wrap = document.createElement("div");
+                wrap.className = "dock-orb";
+                wrap.addEventListener("click", d.fn);
+                wrap.innerHTML = buildDockSvg(d.icon) + `<span class="dock-label">${d.label}</span>`;
+                dock.appendChild(wrap);
+            });
+        }
+
+        function buildDockSvg(kind) {
+            const inner = {
+                crosshair: `<circle cx="34" cy="34" r="10" fill="none" stroke="var(--accent-bright)" stroke-width="2"/>
+                  <line x1="34" y1="16" x2="34" y2="52" stroke="var(--accent)" stroke-width="2"/>
+                  <line x1="16" y1="34" x2="52" y2="34" stroke="var(--accent)" stroke-width="2"/>
+                  <circle cx="34" cy="34" r="3" fill="var(--accent-bright)"/>`,
+                chevron: `<path d="M18 42 L34 21 L50 42 L43 42 L34 30 L25 42 Z" fill="var(--accent)" stroke="var(--accent-bright)" stroke-width="1"/>`,
+                bowtie: `<polygon points="20,26 32,34 20,42" fill="var(--accent)"/>
+                  <polygon points="48,26 36,34 48,42" fill="var(--accent)"/>
+                  <circle cx="34" cy="34" r="3" fill="var(--accent-bright)"/>`,
+                turbine: `<circle cx="34" cy="34" r="14" fill="none" stroke="var(--accent)" stroke-width="5" stroke-dasharray="16 6"/>
+                  <circle cx="34" cy="34" r="5" fill="var(--accent-bright)"/>`,
+                arc: `<path d="M24 19 A18 18 0 1 1 24 49" fill="none" stroke="var(--accent)" stroke-width="6" stroke-linecap="round"/>
+                  <polygon points="31,28 42,34 31,40" fill="var(--accent-bright)"/>`,
+                hex: `<polygon points="34,18 48,26 48,42 34,50 20,42 20,26" fill="none" stroke="var(--accent)" stroke-width="2.5"/>
+                  <circle cx="34" cy="34" r="5" fill="var(--accent-bright)"/>`,
+                eclipse: `<circle cx="34" cy="34" r="12" fill="none" stroke="var(--accent)" stroke-width="2.5"/>
+                  <path d="M34 22 A12 12 0 0 1 34 46 Z" fill="var(--accent-bright)"/>`,
+                power: `<path d="M43 22 A14 14 0 1 1 25 22" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/>
+                  <line x1="34" y1="16" x2="34" y2="33" stroke="var(--accent-bright)" stroke-width="3" stroke-linecap="round"/>`,
+            }[kind];
+
+            return `<svg viewBox="0 0 68 68">
+      <circle cx="34" cy="34" r="31" fill="rgba(0,18,38,0.62)" stroke="var(--accent-dim)" stroke-width="2"/>
+      <circle cx="34" cy="34" r="27" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-dasharray="48 10 34 10"/>
+      <circle cx="34" cy="34" r="22" fill="none" stroke="var(--accent-bright)" stroke-width="0.9" opacity="0.5"/>
+      ${inner}
+    </svg>`;
+        }
+
+        // --- Animation Loop (60fps GPU-friendly rotation + pulse) ---
+        function animate() {
+            const meta = STATE_META[curState] || STATE_META.idle;
+            angle = (angle + meta.speed) % 360;
+
+            document.getElementById("rot-ticks").setAttribute("transform", `rotate(${(angle * 0.25).toFixed(2)} ${CX} ${CY})`);
+            document.getElementById("rot-mid").setAttribute("transform", `rotate(${(angle * 0.7).toFixed(2)} ${CX} ${CY})`);
+            document.getElementById("rot-inner").setAttribute("transform", `rotate(${(-angle * 1.45).toFixed(2)} ${CX} ${CY})`);
+
+            const pulseR = 23 + Math.sin(angle * 0.11) * (curState === "idle" ? 1.8 : 4.2);
+            document.getElementById("core-pulse").setAttribute("r", pulseR.toFixed(1));
+
+            const scanY = Math.sin(angle * 0.06) * 58;
+            document.getElementById("suit-scan").setAttribute("y1", scanY.toFixed(1));
+            document.getElementById("suit-scan").setAttribute("y2", scanY.toFixed(1));
+
+            // Live clock update
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, "0");
+            const mm = String(now.getMinutes()).padStart(2, "0");
+            document.getElementById("rim-clock").textContent = `${hh}:${mm}`;
+
+            // Segmented LED bar pulse when active
+            segTick++;
+            if (meta.segSpeed > 0 && segTick % 6 === 0) {
+                const segs = document.querySelectorAll("#seg-bar .seg");
+                const head = Math.floor(segTick / 6) % segs.length;
+                segs.forEach((s, i) => {
+                    const dist = (i - head + segs.length) % segs.length;
+                    s.classList.toggle("lit", dist < 6);
+                });
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        // --- Python Bridge Helpers ---
+        function callApi(name, arg) {
+            if (window.pywebview && window.pywebview.api && typeof window.pywebview.api[name] === "function") {
+                if (arg === undefined) return window.pywebview.api[name]();
+                return window.pywebview.api[name](arg);
+            }
+            return null;
+        }
+
+        function cycleVol() {
+            curVol = curVol >= 100 ? 20 : Math.min(100, curVol + 20);
+            setBar("bar-vol", "lbl-vol", curVol, 84, "%");
+            callApi("set_vol", curVol);
+        }
+
+        function cycleBrt() {
+            curBrt = curBrt >= 100 ? 25 : Math.min(100, curBrt + 25);
+            setBar("bar-brt", "lbl-brt", curBrt, 84, "%");
+            callApi("set_brt", curBrt);
+        }
+
+        function setBar(barId, lblId, pct, maxW, suffix) {
+            const p = Math.max(0, Math.min(100, Number(pct) || 0));
+            document.getElementById(barId).setAttribute("width", ((p / 100) * maxW).toFixed(1));
+            document.getElementById(lblId).textContent = `${Math.round(p)}${suffix}`;
+        }
+
+        function switchTab(tab) {
+            curTab = tab;
+            document.querySelectorAll(".proj-tab").forEach((t) => {
+                t.classList.toggle("active", t.dataset.tab === tab);
+            });
+            renderProjectText();
+        }
+
+        function renderProjectText() {
+            const box = document.getElementById("proj-content");
+            if (curTab === "status") {
+                box.textContent = statusText;
+            } else if (curTab === "notes") {
+                box.textContent = notesList.length
+                    ? notesList.map((n) => `• ${n}`).join("  |  ")
+                    : 'No saved notes yet. Say: "Take a note..."';
+            } else {
+                box.textContent = remsList.length
+                    ? remsList.map((r) => `• ${r}`).join("  |  ")
+                    : 'No upcoming reminders. Say: "Remind me in 5 minutes..."';
+            }
+        }
+
+        // --- Functions Called from Python (ui/hud.py) ---
+        window.jarvisUpdateState = function (state, subtitle) {
+            curState = STATE_META[state] ? state : "idle";
+            const meta = STATE_META[curState];
+            document.documentElement.style.setProperty("--state-color", meta.color);
+            document.getElementById("state-badge").textContent = meta.label;
+            if (subtitle) {
+                statusText = subtitle;
+                if (curTab === "status") renderProjectText();
+            }
+            if (curState === "idle") {
+                document.querySelectorAll("#seg-bar .seg").forEach((s, i) => s.classList.toggle("lit", i < 10));
+            }
+        };
+
+        window.jarvisUpdateTelemetry = function (d) {
+            const setArc = (id, r, s, e, pct) => {
+                const p = Math.max(1, Math.min(100, Number(pct) || 0));
+                const end = s + (e - s) * (p / 100);
+                document.getElementById(id).setAttribute("d", arcPath(CX, CY, r, s, end, 1));
+            };
+            setArc("fill-cpu", 304, 150, 212, d.cpu);
+            setArc("fill-ram", 286, 152, 210, d.ram);
+            setArc("fill-swp", 268, 154, 208, d.swap);
+
+            document.getElementById("lbl-cpu-arc").textContent = `CPU ${Math.round(d.cpu)}%`;
+            document.getElementById("lbl-ram-arc").textContent = `RAM ${Math.round(d.ram)}%`;
+            document.getElementById("lbl-swp-arc").textContent = `SWP ${Math.round(d.swap)}%`;
+
+            setBar("bar-bat", "lbl-bat", d.bat, 96, "%");
+            setBar("bar-dsk", "lbl-dsk", d.disk, 96, "%");
+            setBar("bar-mem", "lbl-mem", d.ram, 84, "%");
+
+            document.getElementById("mini-bat-arc").setAttribute(
+                "d", arcPath(22, 54, 18, -90, -90 + Math.max(4, (d.bat / 100) * 359), 1)
+            );
+            document.getElementById("lbl-mini-bat").textContent = d.plugged ? "AC" : `${Math.round(d.bat)}%`;
+            document.getElementById("lbl-uptime-val").textContent = d.uptime;
+
+            if (typeof d.vol === "number") {
+                curVol = d.vol;
+                setBar("bar-vol", "lbl-vol", d.vol, 84, "%");
+            }
+            if (typeof d.brt === "number") {
+                curBrt = d.brt;
+                setBar("bar-brt", "lbl-brt", d.brt, 84, "%");
+            }
+
+            document.getElementById("lbl-up").textContent = `${d.up_kb.toFixed(0)} KB/s`;
+            document.getElementById("lbl-dn").textContent = `${d.dn_kb.toFixed(0)} KB/s`;
+            document.getElementById("fill-up").style.width = `${Math.min(100, Math.max(4, d.up_kb / 4))}%`;
+            document.getElementById("fill-dn").style.width = `${Math.min(100, Math.max(4, d.dn_kb / 8))}%`;
+        };
+
+        window.jarvisUpdateWeather = function (w) {
+            document.getElementById("wx-temp").textContent = `${w.temp}°`;
+            document.getElementById("wx-city").textContent = w.city.toUpperCase();
+            document.getElementById("wx-cond").textContent = w.cond.toUpperCase();
+            const pct = Math.max(8, Math.min(98, (Number(w.temp) + 5) * 2.1));
+            document.getElementById("wx-arc").setAttribute("d", arcPath(45, 45, 36, -90, -90 + pct * 3.59, 1));
+        };
+
+        window.jarvisUpdateDb = function (notes, rems) {
+            notesList = notes || [];
+            remsList = rems || [];
+            if (curTab !== "status") renderProjectText();
+        };
+
+        window.jarvisSetTheme = function (theme) {
+            document.documentElement.setAttribute("data-theme", theme === "light" ? "light" : "dark");
+        };
+
+        window.jarvisSetAvatar = function (dataUrl) {
+            if (!dataUrl) return;
+            const img = document.getElementById("avatar-img");
+            img.src = dataUrl;
+            img.style.display = "block";
+            document.getElementById("avatar-fallback").style.display = "none";
+        };
+
+        // --- Wire Controls ---
+        document.getElementById("btn-full").onclick = () => callApi("toggle_fullscreen");
+        document.getElementById("btn-hide").onclick = () => callApi("hide_window");
+        document.getElementById("btn-quit").onclick = () => callApi("quit_app");
+
+        document.getElementById("google-input").addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                const q = e.target.value.trim();
+                if (q) {
+                    e.target.value = "";
+                    statusText = `Searching Google for: ${q}`;
+                    renderProjectText();
+                    callApi("search_google", q);
+                }
+            }
+        });
+
+        window.addEventListener("keydown", (e) => {
+            if (e.key === "F11") {
+                e.preventDefault();
+                callApi("toggle_fullscreen");
+            }
+        });
+
+        window.addEventListener("pywebviewready", () => callApi("request_initial_data"));
+
+        // Initialize HUD & run preview animation
+        initStaticHUD();
+        animate();
+        if (!window.pywebview) {
+            // Graceful standalone browser preview data
+            window.jarvisUpdateTelemetry({ cpu: 28, ram: 54, swap: 18, bat: 80, plugged: true, disk: 58, uptime: "3h 14m", vol: 80, brt: 75, up_kb: 18, dn_kb: 142 });
+            window.jarvisUpdateWeather({ temp: 22, city: "Patna", cond: "Clear Sky" });
+        }
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,23 @@
+﻿# Secrets & local config
+.env
+.env.*
+
+# Python cache & virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Logs & local assistant memory
+*.log
+memory/*.db
+memory/*.db-*
+memory/*.sqlite*
+
+# Temporary backup files
+*.backup.py
+*_backup.py
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db

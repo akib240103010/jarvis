@@ -1,0 +1,17 @@
+SpeechRecognition
+pyaudio
+edge-tts
+pygame-ce
+python-dotenv
+openwakeword
+onnxruntime
+numpy
+google-genai
+pycaw
+comtypes
+screen-brightness-control
+psutil
+pyautogui
+pillow
+requests
+pystray
