@@ -2,8 +2,6 @@
 
 A dual-mode Windows desktop voice assistant built in Python. Jarvis handles local system commands immediately through a fast router, answers general queries with Google Gemini (with tool calling) when online, and automatically falls back to a GPU-accelerated local Ollama model (`qwen2.5:3b`) when offline or if an API call raises an error.
 
-> **Demo:** Add a 45–60 second recording here showing `"Hey Jarvis"` opening the HUD, one local command, and one spoken online/offline reply. Drag an `.mp4` or `.gif` directly into GitHub's README editor to embed it inline.
-
 ---
 
 ## Key Features
